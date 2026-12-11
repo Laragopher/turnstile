@@ -277,7 +277,7 @@ This port follows Laravel Go idioms where they diverge from PHP Laravel.
 
 ### Fixed bugs
 
-Each fix has a test. PR: not opened.
+Each fix has a test. Upstream PRs on Laragear/Turnstile: [#13](https://github.com/Laragear/Turnstile/pull/13) (`error-codes` and the duplicate code), [#14](https://github.com/Laragear/Turnstile/pull/14) (duplicate token as validation failure, `TurnstileException`), [#15](https://github.com/Laragear/Turnstile/pull/15) (middleware guards), [#16](https://github.com/Laragear/Turnstile/pull/16) (`ForceInteraction`, widget site key, strict environment), [#17](https://github.com/Laragear/Turnstile/pull/17) (Livewire), [#18](https://github.com/Laragear/Turnstile/pull/18) (interstitial message), [#19](https://github.com/Laragear/Turnstile/pull/19) (docs).
 
 | Bug in the PHP package | What this package does |
 |------------------------|------------------------|
