@@ -145,15 +145,26 @@ Empty fields of the `Request` are not sent. The `Challenge` holds `Successful`, 
 
 | Method                        | Description                                                                                             |
 |-------------------------------|---------------------------------------------------------------------------------------------------------|
-| `IsFrontendError()`           | The token or the secret key was missing or invalid.                                                     |
-| `IsBackendError()`            | The request was bad (`bad-request`), or the token expired or was already used (`timeout-or-duplicate`). |
+| `IsFrontendError()`           | The token or the secret key was missing or invalid, or the token expired or was already used (`timeout-or-duplicate`). |
+| `IsBackendError()`            | The request was bad (`bad-request`).                                                                    |
 | `IsServerError()`             | Cloudflare failed (`internal-error`).                                                                   |
 | `HasError(codes...)`          | Any of the codes was returned. It is `false` with no codes.                                             |
 | `MetadataValue("a.b")`        | The metadata at a dot path, and whether it exists.                                                      |
 | `IsAction(action)`            | The action is exactly `action`.                                                                         |
 | `IsCustomerData(patterns...)` | The customer data matches a pattern, where `*` matches any characters.                                  |
 
-A token that Cloudflare refuses is not an error: `Successful` is `false`. A backend or server error returns an `*InvalidChallengeError`, which matches `turnstile.ErrInvalidChallenge` with `errors.Is` and holds the `Challenge`. The rule and the middleware return that error as it is, so the application answers with a server error. Handle it in your error rendering if you want another answer, for example for a visitor whose token expired. A failed HTTP call returns the framework error (`*httpclient.StatusError` or `*httpclient.ConnectionError`), wrapped.
+A token that Cloudflare refuses is not an error: `Successful` is `false`. That includes a token that expired or was already used (`timeout-or-duplicate`), so the rule and the middleware fail validation on the token field, like a missing or invalid token, and a visitor never sees a server error for it. A backend or server error (`bad-request`, `internal-error`) returns an `*InvalidChallengeError`, which matches `turnstile.ErrInvalidChallenge` with `errors.Is` and holds the `Challenge`. The rule and the middleware return that error as it is, so the application answers with a server error. A failed HTTP call returns the framework error (`*httpclient.StatusError` or `*httpclient.ConnectionError`), wrapped.
+
+Every error type of the package implements the `turnstile.Error` interface, so an application can filter them all with `errors.As`:
+
+```go
+var tsErr turnstile.Error
+if errors.As(err, &tsErr) {
+	// an error of the Turnstile package, such as *turnstile.InvalidChallengeError
+}
+```
+
+The framework errors that `Verify` wraps do not implement it.
 
 ## Interstitial
 
@@ -254,7 +265,7 @@ This port follows Laravel Go idioms where they diverge from PHP Laravel.
 | Named guards: `auth('admin')`, `auth=a,b` | A Laravel Go route has one authentication guard. One option, `SkipAuthenticated`, replaces them. |
 | `TurnstileRequest` form request, and its `challenge()`, `metadata()`, `isAction()`, `isCustomerData()` helpers | Use a form with `Valid(r)` and read `ChallengeOf(r)`. |
 | The `turnstile` and `turnstile.interstitial` middleware aliases and the `turnstile:input,guards,action,failed` parameter strings | Middleware are typed values with fields. |
-| Facade, `Macroable`, `TurnstileException` marker, `Enums::collect()` | Use the package functions, and `errors.Is(err, ErrInvalidChallenge)`. |
+| Facade, `Macroable`, `Enums::collect()` | Use the package functions, and `errors.Is(err, ErrInvalidChallenge)`. |
 | `Turnstile::rule()`, `rules()`, `key()`, `isEnabled()`, `isDisabled()` helpers | Use `Config.Key`, `Valid(r)` and `IsEnabled(ctx)`. |
 | `isNotAction()`, `isNotCustomerData()`, `missingError()`, `strOfCustomerData()` | Use `!` on the matching method. |
 | Magic properties `success`, `failed`, `cdata`, `solved_at` | Use the fields. |
@@ -271,7 +282,7 @@ Each fix has a test. PR: not opened.
 | Bug in the PHP package | What this package does |
 |------------------------|------------------------|
 | Cloudflare answers errors in `error-codes`, but PHP reads `errors`, so `Errors` was always empty and `InvalidChallengeException` was unreachable. | Reads `error-codes`. |
-| PHP checks the code `timeout-or-duplicated`, but Cloudflare sends `timeout-or-duplicate`, so a duplicate token never threw. | Checks `timeout-or-duplicate`: `IsBackendError` is true and `Verify` returns an `*InvalidChallengeError`. |
+| PHP checks the code `timeout-or-duplicated`, but Cloudflare sends `timeout-or-duplicate`, so a duplicate token never matched. | Checks `timeout-or-duplicate`: `IsFrontendError` is true and the challenge fails validation (see "Other changes"). |
 | `TURNSTILE_SITE_KEY=ForceInteraction` rendered the literal text, since only four names were matched. | `ForceInteraction` gives its test key. |
 | The guard `a&b` of the middleware could never match, and a plain `turnstile` middleware let any authenticated user skip the challenge, since an empty guard means the default guard. | No bypass unless `SkipAuthenticated` is set. |
 | The widget `site-key` attribute ignored a real key, and rendered a test key in production. | A real key is rendered as given, and test key names only work outside production. |
@@ -282,6 +293,8 @@ The emulator path bug (the mock script lived in `tests/`, which `.gitattributes`
 
 ### Other changes
 
+* A duplicate or expired token (`timeout-or-duplicate`) is a failed challenge, so the rule and the middleware fail validation on the token field (a 422, or a redirect back with the error) instead of a server error. User decision 2026-12-10, also made in the PHP package ([Laragear/Turnstile#14](https://github.com/Laragear/Turnstile/pull/14)). `bad-request` and `internal-error` still return an `*InvalidChallengeError`.
+* `turnstile.Error` is the interface that every error type of the package implements, replacing PHP's `Contracts\TurnstileException` marker. The PHP counterpart is `Laragear\Turnstile\Contracts\TurnstileException`.
 * The challenge of the request is kept in a holder that `Middleware` or `Capture` places in the request context, and read with `ChallengeOf(r)`, instead of the service container.
 * The interstitial routes are opt-in (`Interstitial.Enabled`), and the page is a compact view with a small inline stylesheet, in English. The PHP package mounts them when the application calls `InterstitialController::register()`.
 * The validation message follows the Laravel Go wording: `The :attribute field must be a valid Turnstile challenge.` The PHP text was `The Cloudflare Turnstile challenge is invalid, absent, or has failed.`

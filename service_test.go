@@ -127,7 +127,7 @@ func TestVerifyFillsTheDefaultsOfASparseAnswer(t *testing.T) {
 }
 
 func TestVerifyReturnsAnInvalidChallengeErrorForBackendAndServerErrors(t *testing.T) {
-	for _, code := range []string{"internal-error", "bad-request", "timeout-or-duplicate"} {
+	for _, code := range []string{"internal-error", "bad-request"} {
 		t.Run(code, func(t *testing.T) {
 			client := newApp(t, realEnv)
 			siteverify(client, cloudflare(false, code))
@@ -146,7 +146,7 @@ func TestVerifyReturnsAnInvalidChallengeErrorForBackendAndServerErrors(t *testin
 }
 
 func TestVerifyReturnsFrontendErrorsAsAFailedChallenge(t *testing.T) {
-	for _, code := range []string{"missing-input-secret", "invalid-input-secret", "missing-input-response", "invalid-input-response"} {
+	for _, code := range []string{"missing-input-secret", "invalid-input-secret", "missing-input-response", "invalid-input-response", "timeout-or-duplicate"} {
 		client := newApp(t, realEnv)
 		siteverify(client, cloudflare(false, code))
 
@@ -218,7 +218,7 @@ func TestFakedHostnameIsTheHostOfTheApplicationURL(t *testing.T) {
 	}
 }
 
-func TestTheSecondFakedAnswerIsADuplicateError(t *testing.T) {
+func TestTheSecondFakedAnswerIsAFailedDuplicateChallenge(t *testing.T) {
 	client := newApp(t, nil)
 
 	if challenge, err := turnstile.Verify(client.Context(), turnstile.Request{Token: "t"}); err != nil || !challenge.Successful {
@@ -226,8 +226,7 @@ func TestTheSecondFakedAnswerIsADuplicateError(t *testing.T) {
 	}
 
 	challenge, err := turnstile.Verify(client.Context(), turnstile.Request{Token: "t"})
-	var invalid *turnstile.InvalidChallengeError
-	if challenge != nil || !errors.As(err, &invalid) || invalid.Challenge.Successful || len(invalid.Challenge.Errors) != 1 || invalid.Challenge.Errors[0] != "timeout-or-duplicate" {
+	if err != nil || challenge.Successful || !challenge.IsFrontendError() || len(challenge.Errors) != 1 || challenge.Errors[0] != "timeout-or-duplicate" {
 		t.Fatalf("second call: %+v, %v", challenge, err)
 	}
 }

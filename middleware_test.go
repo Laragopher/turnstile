@@ -126,10 +126,18 @@ func TestMiddlewareAcceptFailedLetsAFailedRequestThrough(t *testing.T) {
 
 func TestMiddlewareRendersABackendErrorAsAServerError(t *testing.T) {
 	client := newApp(t, realEnv)
-	siteverify(client, cloudflare(false, "timeout-or-duplicate"))
+	siteverify(client, cloudflare(false, "bad-request"))
 
 	res := client.Post("/check", tokenForm("token")).AssertStatus(http.StatusInternalServerError)
 	res.AssertError(turnstile.ErrInvalidChallenge)
+}
+
+func TestMiddlewareFailsValidationForADuplicateOrExpiredToken(t *testing.T) {
+	client := newApp(t, realEnv)
+	siteverify(client, cloudflare(false, "timeout-or-duplicate"))
+
+	client.PostJSON("/check", map[string]any{"cf-turnstile-response": "token"}).AssertUnprocessable().
+		AssertInvalidMessage("cf-turnstile-response", invalidKey)
 }
 
 func TestMiddlewareRejectsAMalformedBody(t *testing.T) {

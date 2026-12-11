@@ -36,9 +36,9 @@ type siteverifyResponse struct {
 // call Cloudflare when the checks are disabled, in the testing environment, or
 // after [Fake]; see [Fake] for the answers then.
 //
-// A failed token returns a challenge with Successful false. A backend or server
-// error, such as an expired or already used token, returns an
-// [*InvalidChallengeError]. A failed HTTP call returns the framework error,
+// A failed token, including an expired or already used one, returns a challenge
+// with Successful false. A backend or server error, such as a bad request,
+// returns an [*InvalidChallengeError]. A failed HTTP call returns the framework error,
 // wrapped. The ctx must carry the application.
 func Verify(ctx context.Context, request Request) (*Challenge, error) {
 	s := laravel.ServicesOf[*settings](ctx)

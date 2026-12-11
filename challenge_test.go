@@ -18,7 +18,7 @@ func TestChallengeErrorFamilies(t *testing.T) {
 		"missing response": {"missing-input-response", true, false, false},
 		"invalid response": {"invalid-input-response", true, false, false},
 		"bad request":      {"bad-request", false, true, false},
-		"duplicate (B2)":   {"timeout-or-duplicate", false, true, false},
+		"duplicate (B2)":   {"timeout-or-duplicate", true, false, false},
 		"internal error":   {"internal-error", false, false, true},
 		"misspelled (PHP)": {"timeout-or-duplicated", false, false, false},
 		"unknown":          {"something-else", false, false, false},

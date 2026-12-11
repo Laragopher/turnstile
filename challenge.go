@@ -9,8 +9,8 @@ import (
 
 // The error codes Cloudflare returns in error-codes.
 var (
-	frontendErrors = []string{"missing-input-secret", "invalid-input-secret", "missing-input-response", "invalid-input-response"}
-	backendErrors  = []string{"bad-request", "timeout-or-duplicate"}
+	frontendErrors = []string{"missing-input-secret", "invalid-input-secret", "missing-input-response", "invalid-input-response", "timeout-or-duplicate"}
+	backendErrors  = []string{"bad-request"}
 )
 
 // serverError is the error code of a failure inside Cloudflare.
@@ -35,13 +35,13 @@ type Challenge struct {
 }
 
 // IsFrontendError reports whether the challenge failed because the token or the
-// secret key was missing or invalid.
+// secret key was missing or invalid, or the token was expired or already used.
 func (c *Challenge) IsFrontendError() bool {
 	return c.HasError(frontendErrors...)
 }
 
 // IsBackendError reports whether the challenge failed because the request was
-// bad or the token was expired or already used.
+// bad.
 func (c *Challenge) IsBackendError() bool {
 	return c.HasError(backendErrors...)
 }

@@ -119,6 +119,16 @@ func TestRuleReturnsTheVerifyErrorAndStopsValidation(t *testing.T) {
 	}
 }
 
+func TestRuleFailsValidationForADuplicateOrExpiredToken(t *testing.T) {
+	client := newApp(t, nil)
+	fakeChallenge(client, turnstile.Challenge{Errors: []string{"timeout-or-duplicate"}})
+
+	got := metatesting.Check(t, client.Context(), turnstile.Valid(nil), "token")
+	if !slices.Equal(got, []string{invalid}) {
+		t.Fatalf("got %v, want a validation failure", got)
+	}
+}
+
 func TestFormRuleKeepsTheChallengeAndSendsTheIP(t *testing.T) {
 	client := newApp(t, realEnv)
 	fake := siteverify(client, cloudflare(true))
