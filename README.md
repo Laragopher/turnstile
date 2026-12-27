@@ -5,7 +5,7 @@
 [![Go Version](https://img.shields.io/github/go-mod/go-version/Laragopher/turnstile)](go.mod)
 [![License](https://img.shields.io/github/license/Laragopher/turnstile)](LICENSE.md)
 
-Cloudflare Turnstile for Laravel Go: siteverify client, validation rule, middleware, widget and test fake.
+Cloudflare Turnstile for Laravel Go: siteverify client, validation rule, middleware, widget, emulator and test fake.
 
 ```go
 import "github.com/laragopher/turnstile"
@@ -219,6 +219,64 @@ httpclienttest.New(client).
 	Respond("challenges.cloudflare.com/turnstile/v0/siteverify", httpclienttest.JSON(map[string]any{"success": true}))
 ```
 
+## Emulator
+
+The emulator replaces Cloudflare with your own application: it serves its own widget script and verifies its tokens locally. Your staging application can run every Turnstile result without contacting Cloudflare, and a browser test can pass or fail a challenge on demand. Turn it on with an environment variable, or with `Config.Emulator.Enabled`:
+
+```dotenv
+TURNSTILE_EMULATOR=true
+```
+
+`{{turnstileScript}}` then loads `/turnstile-emulator/api.js`, so your views and the [interstitial](#interstitial) need no change. The script draws a widget labelled "Turnstile Emulator" and has the same `window.turnstile` API, with implicit and explicit rendering. A Cloudflare script URL written by hand in a view is not replaced.
+
+> [!WARNING]
+>
+> Anybody can pass the emulator, so it is no protection. The application does not start when the emulator is on and the [environment](#environments) is `production`. If your staging application uses `APP_ENV=production`, set `TURNSTILE_ENV=staging`.
+
+The tokens are encrypted with `APP_KEY`, last five minutes, and work once. The default cache remembers the used ones, so several processes need a shared cache. The emulator also replaces the automatic fake of the `testing` environment, but [`Fake`](#testing) still wins over it, and a disabled Turnstile turns it off.
+
+### Outcomes
+
+| Outcome       | Widget                                          | Verification                         |
+|---------------|-------------------------------------------------|--------------------------------------|
+| `pass`        | Solves itself.                                  | Succeeds.                            |
+| `interactive` | Shows a checkbox to click, then solves.         | Succeeds.                            |
+| `block`       | Fails with code `600010`, and gives no token.   | Not applicable.                      |
+| `fail`        | Solves itself.                                  | Fails with `invalid-input-response`. |
+| `spent`       | Solves itself.                                  | Fails with `timeout-or-duplicate`.   |
+
+The first of these that is set decides the outcome:
+
+1. The JavaScript API, for one widget. Give its id, element or selector, or nothing for the first widget:
+
+   ```js
+   turnstile.emulator.solve();
+   turnstile.emulator.block(undefined, '600010');
+   turnstile.emulator.expire();
+   turnstile.emulator.state();   // 'idle', 'pending', 'interactive', 'solved', 'expired' or 'error'
+   turnstile.emulator.widgets(); // [{ id, state, token }]
+   ```
+
+2. The `turnstile-emulator` cookie. Visit any page that loads the script with `?turnstile-emulator=fail`, or call `turnstile.emulator.outcome('fail')`. An empty query value or `outcome(null)` clears it.
+3. The test site keys: `VisibleBlocks` and `InvisibleBlocks` block, and `ForceInteraction` is interactive.
+4. `TURNSTILE_EMULATOR_OUTCOME` or `Config.Emulator.Outcome`, `pass` by default.
+
+### Browser tests
+
+The element of the widget has its state in `data-turnstile-emulator-state`, so a test can wait for it. For example, with Playwright:
+
+```js
+await page.goto('/login?turnstile-emulator=pass');
+await page.waitForSelector('[data-turnstile-emulator-state="solved"]');
+await page.click('button[type="submit"]');
+```
+
+A Go test that needs a token without a browser issues it with `EmulatorToken`:
+
+```go
+token, err := turnstile.EmulatorToken(client.Context(), turnstile.EmulatorPass, "login", "", "localhost")
+```
+
 ## Configuration
 
 This package works out of the box, but you may want to change a setting. `turnstile.New()` takes functions that change the package defaults:
@@ -248,6 +306,8 @@ The settings flow in one direction: the package defaults, then the environment, 
 | `Interstitial.SessionKey` | code                   | `_turnstile.interstitial`            | Session key that remembers the solved challenge.                                        |
 | `Interstitial.Duration`   | code                   | `0` (the whole session)              | How long a solved challenge is remembered.                                              |
 | `Interstitial.Middleware` | code                   | none                                 | Middleware that runs first on the page routes, like a guest-only one.                   |
+| `Emulator.Enabled`        | `TURNSTILE_EMULATOR`   | `false`                              | Turns the [emulator](#emulator) on. Refused in production.                              |
+| `Emulator.Outcome`        | `TURNSTILE_EMULATOR_OUTCOME` | `EmulatorPass`                 | Outcome of the emulator when nothing else sets one.                                     |
 
 Read the resolved settings with `turnstile.From(ctx)`. They live in the application, so applications started side by side in the same process never share them.
 
@@ -260,7 +320,6 @@ This port follows Laravel Go idioms where they diverge from PHP Laravel.
 | PHP feature | Why |
 |-------------|-----|
 | Livewire trait `InteractsWithTurnstile` and Filament `TurnstileWidget` | They need Livewire and Filament, which Laravel Go does not have. |
-| The emulator (`turnstile.emulator`, the mock `api.js`, the vitest and Pest browser tests) | It only serves PHP browser tests. |
 | Precognitive handling and `onPrecognitive()` | Laravel Go has no Precognition. The PHP method never existed. |
 | Named guards: `auth('admin')`, `auth=a,b` | A Laravel Go route has one authentication guard. One option, `SkipAuthenticated`, replaces them. |
 | `TurnstileRequest` form request, and its `challenge()`, `metadata()`, `isAction()`, `isCustomerData()` helpers | Use a form with `Valid(r)` and read `ChallengeOf(r)`. |
@@ -289,7 +348,7 @@ Each fix has a test. Upstream PRs on Laragear/Turnstile: [#13](https://github.co
 | `shouldFake()` compared the environment loosely, so an empty environment faked while the checks stayed enabled. | An empty `TURNSTILE_ENV` is "not set". Only `testing`, a disabled Turnstile and `Fake` fake. |
 | The interstitial middleware read the session timestamp without a cast. | The timestamp is read as an integer. |
 
-The emulator path bug (the mock script lived in `tests/`, which `.gitattributes` excludes from the package) and the Livewire null token bug disappear with the dropped features.
+The Livewire null token bug disappears with the dropped feature.
 
 ### Other changes
 
@@ -304,6 +363,7 @@ The emulator path bug (the mock script lived in `tests/`, which `.gitattributes`
 * `Fake` takes the whole `Challenge` instead of an array, and starts the duplicate sequence over each time.
 * `Verify` leaves empty fields out of the body, like PHP's `array_filter`, but keeps a token of `"0"`.
 * `HasError()` with no arguments is `false` instead of an exception.
+* The emulator uses the script of the PHP package as it is, whose tests live [there](https://github.com/Laragear/Turnstile). `EmulatorToken` replaces `Emulator::issue()`, an unknown default outcome stops the application from starting, and a `block` token fails instead of passing.
 * The duration of the interstitial is a `time.Duration`. `true` (forever) is zero.
 
 ## Security

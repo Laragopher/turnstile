@@ -1,9 +1,9 @@
 // Package turnstile verifies Cloudflare Turnstile challenges in go.laravel.com
 // applications: a siteverify client, a validation rule, a middleware, template
-// functions for the script and the widget, an optional interstitial page and a
-// built-in fake for tests. List [New] in laravel.Options.Packages, then call
-// [Verify] or use [Valid] and [Middleware] with a context that carries the
-// application.
+// functions for the script and the widget, an optional interstitial page, a
+// local emulator and a built-in fake for tests. List [New] in
+// laravel.Options.Packages, then call [Verify] or use [Valid] and [Middleware]
+// with a context that carries the application.
 package turnstile
 
 import (
@@ -39,8 +39,9 @@ func New(configure ...func(*Config)) *Package {
 // Register resolves the [Config]: the defaults, then the environment variables,
 // then the configure functions, then the validation. It stores the result as
 // the application's services, registers the views and the template functions,
-// and mounts the interstitial routes when they are enabled. It returns an
-// error that stops the application from starting when a setting is invalid.
+// and mounts the interstitial and the emulator routes when they are enabled. It
+// returns an error that stops the application from starting when a setting is
+// invalid.
 func (p *Package) Register(app *laravel.Registrar) error {
 	env := app.Env()
 	cfg := defaults()
@@ -49,6 +50,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	cfg.SiteKey = env.String("TURNSTILE_SITE_KEY", cfg.SiteKey)
 	cfg.SecretKey = env.String("TURNSTILE_SECRET_KEY", cfg.SecretKey)
+	cfg.Emulator.Enabled = env.Bool("TURNSTILE_EMULATOR", cfg.Emulator.Enabled)
+	cfg.Emulator.Outcome = EmulatorOutcome(env.String("TURNSTILE_EMULATOR_OUTCOME", string(cfg.Emulator.Outcome)))
 	for _, configure := range p.configure {
 		configure(&cfg)
 	}
@@ -58,7 +61,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	if parsed, err := url.Parse(appConfig.App.URL); err == nil && parsed.Hostname() != "" {
 		s.hostname = parsed.Hostname()
 	}
-	if err := s.validate(); err != nil {
+	if err := cmp.Or(s.validate(), s.validateEmulator()); err != nil {
 		return err
 	}
 
@@ -68,11 +71,17 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	app.Services(s)
 	app.Views("turnstile", files)
-	app.ViewFuncs(func(context.Context) template.FuncMap {
-		return template.FuncMap{"turnstileScript": s.script, "turnstileWidget": s.widget}
+	app.ViewFuncs(func(ctx context.Context) template.FuncMap {
+		return template.FuncMap{
+			"turnstileScript": func(args ...any) (template.HTML, error) { return s.script(ctx, args...) },
+			"turnstileWidget": s.widget,
+		}
 	})
 	if cfg.Interstitial.Enabled {
 		app.Web(func(route *routing.Router, _ *config.Config) { registerInterstitial(route, cfg.Interstitial) })
+	}
+	if s.emulates() {
+		app.Bare(registerEmulator)
 	}
 
 	return nil

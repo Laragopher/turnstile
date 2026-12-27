@@ -25,6 +25,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.Key != "cf-turnstile-response" || cfg.Endpoint != "https://challenges.cloudflare.com/turnstile/v0/siteverify" {
 		t.Errorf("key = %q, endpoint = %q", cfg.Key, cfg.Endpoint)
 	}
+	if want := (turnstile.EmulatorConfig{Outcome: turnstile.EmulatorPass}); cfg.Emulator != want {
+		t.Errorf("emulator = %+v, want %+v", cfg.Emulator, want)
+	}
 	want := turnstile.InterstitialConfig{Path: "/turnstile/interstitial", Route: "turnstile.interstitial", SessionKey: "_turnstile.interstitial"}
 	if got := cfg.Interstitial; got.Enabled || got.Path != want.Path || got.Route != want.Route || got.SessionKey != want.SessionKey || got.Duration != 0 || len(got.Middleware) != 0 {
 		t.Errorf("interstitial = %+v, want %+v", got, want)

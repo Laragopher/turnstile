@@ -1,6 +1,7 @@
 package turnstile_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -16,10 +17,8 @@ import (
 // application with the given environment and configure functions.
 func render(t *testing.T, source string, env map[string]string, configure ...func(*turnstile.Config)) string {
 	t.Helper()
-	vars := map[string]string{"TURNSTILE_ENV": "", "TURNSTILE_SITE_KEY": "", "TURNSTILE_SECRET_KEY": ""}
-	for name, value := range env {
-		vars[name] = value
-	}
+	vars := maps.Clone(noEnv)
+	maps.Copy(vars, env)
 	client := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{turnstile.New(configure...)},
 		Views:    fstest.MapFS{"t.html": {Data: []byte(source)}},

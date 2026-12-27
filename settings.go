@@ -67,7 +67,8 @@ var (
 // Config holds every setting of the package. Each application changes the
 // defaults with the functions it gives to [New]. Only the settings that differ
 // between production and a developer's machine read the environment:
-// TURNSTILE_ENV, TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY.
+// TURNSTILE_ENV, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY, TURNSTILE_EMULATOR and
+// TURNSTILE_EMULATOR_OUTCOME.
 type Config struct {
 	// Environment is the environment name that decides how Turnstile behaves.
 	// It is empty by default, which means the application's environment.
@@ -105,6 +106,22 @@ type Config struct {
 	// Interstitial configures the page that asks for a challenge once per
 	// session.
 	Interstitial InterstitialConfig
+	// Emulator configures the local replacement of Cloudflare.
+	Emulator EmulatorConfig
+}
+
+// EmulatorConfig configures the emulator, which serves its own widget script and
+// verifies its tokens locally, so staging applications and browser tests pass
+// or fail challenges on demand. Anybody can pass it: it is no protection.
+type EmulatorConfig struct {
+	// Enabled turns the emulator on and mounts its routes. It is off by default;
+	// TURNSTILE_EMULATOR sets it. The application does not start when the
+	// environment is "production", and a disabled Turnstile ignores it.
+	Enabled bool
+	// Outcome is the outcome when the page, the cookie or the site key do not
+	// choose one. It is [EmulatorPass] by default; TURNSTILE_EMULATOR_OUTCOME
+	// sets it.
+	Outcome EmulatorOutcome
 }
 
 // InterstitialConfig configures the interstitial page and its routes.
@@ -154,6 +171,7 @@ func defaults() Config {
 			Route:      "turnstile.interstitial",
 			SessionKey: "_turnstile.interstitial",
 		},
+		Emulator: EmulatorConfig{Outcome: EmulatorPass},
 	}
 }
 
@@ -202,10 +220,11 @@ func nameOf(value string) string {
 }
 
 // fakes reports whether [Verify] answers without calling Cloudflare: after
-// [Fake], when the checks are disabled, and in the testing environment.
+// [Fake], when the checks are disabled, and in the testing environment unless
+// the emulator is on.
 func (s *settings) fakes() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.fake != nil || s.cfg.Disabled || s.env == config.Testing
+	return s.fake != nil || s.cfg.Disabled || (s.env == config.Testing && !s.cfg.Emulator.Enabled)
 }
