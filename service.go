@@ -34,7 +34,8 @@ type siteverifyResponse struct {
 
 // Verify checks a token with Cloudflare and returns the [Challenge]. It does not
 // call Cloudflare when the checks are disabled, in the testing environment, or
-// after [Fake]; see [Fake] for the answers then.
+// after [Fake]; see [Fake] for the answers then. With the emulator on, it
+// verifies the emulated tokens locally instead; see [EmulatorConfig].
 //
 // A failed token, including an expired or already used one, returns a challenge
 // with Successful false. A backend or server error, such as a bad request,
@@ -44,13 +45,17 @@ func Verify(ctx context.Context, request Request) (*Challenge, error) {
 	s := laravel.ServicesOf[*settings](ctx)
 
 	var challenge *Challenge
-	if s.fakes() {
+	var err error
+	switch {
+	case s.fakes():
 		challenge = s.fakeChallenge(ctx)
-	} else {
-		var err error
-		if challenge, err = s.siteverify(ctx, request); err != nil {
-			return nil, err
-		}
+	case s.emulates():
+		challenge, err = emulate(ctx, request.Token)
+	default:
+		challenge, err = s.siteverify(ctx, request)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if challenge.IsServerError() || challenge.IsBackendError() {
 		return nil, &InvalidChallengeError{Challenge: challenge}

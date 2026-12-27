@@ -1,6 +1,7 @@
 package turnstile
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -8,6 +9,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"go.laravel.com/urls"
 )
 
 // scriptURL is the Cloudflare script that renders the widgets.
@@ -56,13 +59,13 @@ func render(builder *strings.Builder, pairs []attribute) {
 	}
 }
 
-// script is the turnstileScript template function. It renders the Cloudflare
-// script tag, or nothing when Turnstile is disabled. The arguments are name and
-// value pairs: "explicit" (bool), "onload" (callback name), "async" and "defer"
-// (bool, true by default), "preconnect" (bool) and "meta" (true, or the name of
-// the meta tag, which carries the site key). Any other pair is an attribute of
-// the script tag.
-func (s *settings) script(args ...any) (template.HTML, error) {
+// script is the turnstileScript template function. It renders the script tag of
+// Cloudflare or of the emulator, or nothing when Turnstile is disabled. The
+// arguments are name and value pairs: "explicit" (bool), "onload" (callback
+// name), "async" and "defer" (bool, true by default), "preconnect" (bool,
+// ignored by the emulator) and "meta" (true, or the name of the meta tag, which
+// carries the site key). Any other pair is an attribute of the script tag.
+func (s *settings) script(ctx context.Context, args ...any) (template.HTML, error) {
 	pairs, err := attributes(args)
 	if err != nil {
 		return "", err
@@ -106,6 +109,12 @@ func (s *settings) script(args ...any) (template.HTML, error) {
 		query = append(query, "onload="+url.QueryEscape(onload))
 	}
 	source := scriptURL
+	if s.emulates() {
+		if source, err = urls.Route(ctx, emulatorScriptRoute); err != nil {
+			return "", err
+		}
+		preconnect = false
+	}
 	if len(query) > 0 {
 		source += "?" + strings.Join(query, "&")
 	}

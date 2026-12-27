@@ -18,9 +18,9 @@ import (
 	"github.com/laragopher/turnstile"
 )
 
-// noEnv blanks the three variables the package reads, so a variable of the
+// noEnv blanks the variables the package reads, so a variable of the
 // machine running the tests never changes a result.
-var noEnv = map[string]string{"TURNSTILE_ENV": "", "TURNSTILE_SITE_KEY": "", "TURNSTILE_SECRET_KEY": ""}
+var noEnv = map[string]string{"TURNSTILE_ENV": "", "TURNSTILE_SITE_KEY": "", "TURNSTILE_SECRET_KEY": "", "TURNSTILE_EMULATOR": "", "TURNSTILE_EMULATOR_OUTCOME": ""}
 
 // realEnv makes the package call Cloudflare, which the tests answer with
 // httpclienttest, because the testing environment fakes every verification.
