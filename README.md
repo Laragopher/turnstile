@@ -25,7 +25,7 @@ route.Post("/login", login).Middleware(turnstile.Middleware{})
 ## Requirements
 
 * Go 1.27 or later
-* Laravel Go (`go.laravel.com`) v0.3.0
+* Laravel Go (`go.laravel.com`) v0.7.0
 
 ## Installation
 
@@ -320,7 +320,7 @@ This port follows Laravel Go idioms where they diverge from PHP Laravel.
 | PHP feature | Why |
 |-------------|-----|
 | Livewire trait `InteractsWithTurnstile` and Filament `TurnstileWidget` | They need Livewire and Filament, which Laravel Go does not have. |
-| Precognitive handling and `onPrecognitive()` | Laravel Go has no Precognition. The PHP method never existed. |
+| Precognitive handling and `onPrecognitive()` | The PHP method never existed. The middleware verifies the token on live checks too, which spends it, so do not use it on a `Precognitive()` route. |
 | Named guards: `auth('admin')`, `auth=a,b` | A Laravel Go route has one authentication guard. One option, `SkipAuthenticated`, replaces them. |
 | `TurnstileRequest` form request, and its `challenge()`, `metadata()`, `isAction()`, `isCustomerData()` helpers | Use a form with `Valid(r)` and read `ChallengeOf(r)`. |
 | The `turnstile` and `turnstile.interstitial` middleware aliases and the `turnstile:input,guards,action,failed` parameter strings | Middleware are typed values with fields. |
